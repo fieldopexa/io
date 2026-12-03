@@ -19,7 +19,7 @@
   const dialog = element('dialog');
   dialog.setAttribute('aria-labelledby', 'instawin-title');
   dialog.style.cssText = 'width:min(48rem,92vw);max-height:85vh;padding:1.25rem;border:1px solid #8a929e;border-radius:12px;overflow:auto;color:CanvasText;background:Canvas';
-  const title = element('h2', 'Instawin Premium · Account Details');
+  const title = element('h2', 'Instawin Premium');
   title.id = 'instawin-title';
   const status = element('p');
   status.setAttribute('role', 'status');
@@ -30,10 +30,22 @@
   search.style.width = '100%';
   const results = element('section');
   const details = element('section');
-  dialog.append(title, button('Close', () => dialog.close()), status, search, results, details);
+  const dashboard = element('section');
+  const card = button('', openAccounts);
+  card.style.cssText = 'display:grid;gap:.4rem;width:100%;padding:1rem;text-align:left;border:1px solid #8a929e;border-radius:10px;background:Canvas;color:CanvasText;font:inherit;cursor:pointer';
+  card.append(element('strong', 'Account Details'),
+    element('span', 'Find outlet, Operator, Finance and terminal accounts.'));
+  dashboard.append(card);
+
+  const accounts = element('section');
+  const back = button('Back to Instawin Premium', showDashboard);
+  accounts.append(back, element('h3', 'Account Details'), status, search, results, details);
+  accounts.hidden = true;
+  dialog.append(title, button('Close', () => dialog.close()), dashboard, accounts);
   document.body.append(dialog);
 
   let session;
+  let cleanup = Promise.resolve();
   async function copy(value) {
     try {
       await navigator.clipboard.writeText(value);
@@ -137,22 +149,48 @@
   }
 
   search.addEventListener('input', searchOutlets);
-  dialog.addEventListener('close', () => {
+  function showDashboard() {
     const previous = session;
     session = undefined;
     results.replaceChildren();
     details.replaceChildren();
     search.value = '';
-    if (previous?.auth) void previous.signOut(previous.auth).catch(() => {});
+    status.textContent = '';
+    accounts.hidden = true;
+    dashboard.hidden = false;
+    if (previous) {
+      cleanup = previous.connection.then(async () => {
+        if (previous.auth) await previous.signOut(previous.auth);
+      }).catch(() => {});
+    }
+    if (dialog.open) card.focus();
+  }
+
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) showDashboard();
   });
 
-  async function open() {
-    if (dialog.open || session) return;
+  function open() {
+    if (dialog.open) return;
+    showDashboard();
+    dialog.showModal();
+    card.focus();
+  }
+
+  function openAccounts() {
+    if (session) return;
+    dashboard.hidden = true;
+    accounts.hidden = false;
+    back.focus();
     const active = {};
     session = active;
     status.textContent = 'Checking your Instawin access…';
     search.disabled = true;
-    dialog.showModal();
+    active.connection = cleanup.then(() => connectAccounts(active));
+  }
+
+  async function connectAccounts(active) {
+    if (session !== active) return;
     try {
       if (typeof currentUser === 'undefined' || !currentUser?.username) {
         status.textContent = 'Sign in to FSM first.';
@@ -170,12 +208,10 @@
       if (session !== active) return;
       const response = await apiPost('chatSSO', {});
       if (session !== active) return;
+      Object.assign(active, { auth: instance, signOut: auth.signOut });
       await auth.signInWithCustomToken(instance, response.customToken);
-      if (session !== active) {
-        await auth.signOut(instance);
-        return;
-      }
-      Object.assign(active, { sdk, auth: instance, signOut: auth.signOut, db: sdk.getFirestore(firebaseApp) });
+      if (session !== active) return;
+      Object.assign(active, { sdk, db: sdk.getFirestore(firebaseApp) });
       const snapshot = await sdk.getDocsFromServer(sdk.collection(active.db, 'instawinOutlets'));
       if (session !== active) return;
       active.outlets = snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() }));
@@ -186,7 +222,7 @@
     } catch (error) {
       if (session === active) status.textContent = error?.code === 'permission-denied'
         ? 'Your FSM account does not have Instawin access.'
-        : 'Could not connect to Instawin. Close and try again.';
+        : 'Could not connect to Instawin. Go back and try again.';
     }
   }
 
