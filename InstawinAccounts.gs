@@ -1,11 +1,16 @@
 // In Api.gs, immediately after var user = requireSession_(body.token):
-// if (action === 'instawinAccounts') return json_(instawinAccounts_(ss, user, body));
+// if (action === 'instawinAccounts') return json_(instawinAccounts_(user, body));
+// Set INSTAWIN_SHEET_ID to the private workbook ID and INSTAWIN_READERS to the approved FSM usernames.
 
-function instawinAccounts_(ss, user, body) {
+function instawinAccounts_(user, body) {
   const key = String(user.username || '').trim().toLowerCase();
   const allowed = (PropertiesService.getScriptProperties().getProperty('INSTAWIN_READERS') || '')
     .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
   if (!key || !allowed.includes(key)) throw new Error('Your FSM account does not have Instawin access.');
+
+  const sheetId = (PropertiesService.getScriptProperties().getProperty('INSTAWIN_SHEET_ID') || '').trim();
+  if (!sheetId) throw new Error('Instawin account storage is not configured.');
+  const ss = SpreadsheetApp.openById(sheetId);
 
   const outlets = instawinRows_(ss, 'Instawin Outlets', [
     'Outlet Code', 'Site Name', 'Operator Username', 'Operator Password',
