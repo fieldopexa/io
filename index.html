@@ -11259,6 +11259,7 @@ html{scrollbar-gutter:stable}
  const refresh=panel.querySelector('.asset-load-status');
  const refreshButton=refresh.querySelector('button');refreshButton.textContent='↻';refreshButton.title='Refresh asset data';refreshButton.setAttribute('aria-label','Refresh asset data');
  const buttons=groups.map(([title,views])=>{const b=document.createElement('button');b.type='button';b.textContent=title;b.addEventListener('click',()=>originals.find(x=>x.dataset.inventoryView===views[0])?.click());primary.append(b);return b;});
+ const instawin=document.createElement('button');instawin.type='button';instawin.id='assets-open-instawin';instawin.textContent='Instawin Premium';instawin.setAttribute('aria-haspopup','dialog');primary.append(instawin);
  function update(){
   const active=panel.querySelector('.inventory-subpanel.active');
   const view=active?active.id.replace('inventory-view-',''):inventoryView;
@@ -12701,7 +12702,7 @@ body #site-drawer-content .site-view-cabinets-action .action-arrow{margin-left:8
 body #panel-dashboard .dashboard-head-premium{display:none!important}
 }
 </style><style id="asset-category-navigation-layout">
-body #panel-inventory #asset-groups{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:0!important;padding:0!important;margin:0 0 16px!important;background:#151a21!important;border:1px solid #303947!important;border-radius:10px!important;overflow:hidden}
+body #panel-inventory #asset-groups{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:0!important;padding:0!important;margin:0 0 16px!important;background:#151a21!important;border:1px solid #303947!important;border-radius:10px!important;overflow:hidden}
 body #panel-inventory #asset-groups>button{display:flex!important;align-items:center;justify-content:center;gap:9px;min-width:0;min-height:52px!important;margin:0!important;padding:12px!important;background:transparent!important;border:0!important;border-right:1px solid #303947!important;border-bottom:2px solid transparent!important;border-radius:0!important;box-shadow:none!important;color:#9ca8b9!important;font:600 12px/1.35 'Segoe UI',sans-serif!important;white-space:normal!important;cursor:pointer}
 body #panel-inventory #asset-groups>button:last-child{border-right:0!important}
 body #panel-inventory #asset-groups>button[aria-pressed=true]{color:#f0f3f8!important;background:#202834!important;border-bottom-color:#a6b8d3!important}
@@ -12906,3 +12907,5 @@ body #panel-inventory .asset-mobile-overflow>summary{height:48px!important;min-h
 <link rel="stylesheet" href="./visit-notifications.css?v=fsm-mobile-centered-20261030">
 <script defer src="./visit-notifications.js?v=fsm-notif-status-v2-20261029"></script>
 
+
+<script defer src="./instawin-accounts.js"></script>
