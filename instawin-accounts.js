@@ -73,6 +73,48 @@
     container.append(line);
   }
 
+  function editableField(container, label, value, outlet, term, edit) {
+    const secret = edit.field === 'Password';
+    field(container, label, value, secret);
+    if (!session?.canEdit) return;
+    const form = element('form');
+    form.hidden = true;
+    const input = element('input');
+    input.type = secret ? 'password' : 'text';
+    input.autocomplete = 'off';
+    input.maxLength = 1000;
+    input.setAttribute('aria-label', 'New ' + label);
+    if (!secret) input.value = value || '';
+    const save = element('button', 'Save');
+    save.type = 'submit';
+    form.append(input, save, button('Cancel', () => {
+      form.hidden = true;
+      input.value = secret ? '' : value || '';
+      toggle.focus();
+    }));
+    const toggle = button('Edit ' + label, () => {
+      form.hidden = false;
+      input.focus();
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (save.disabled) return;
+      if (!input.value && !window.confirm('Clear this account field?')) return;
+      save.disabled = true;
+      try {
+        await apiPost('instawinAccounts', { outletCode: outlet.id, edit: { ...edit, value: input.value } }, { authRequest: true });
+        if (!form.isConnected) return;
+        status.textContent = 'Account updated.';
+        await openOutlet(outlet, term);
+      } catch (error) {
+        if (form.isConnected) status.textContent = error?.message || 'Could not save the account.';
+      } finally {
+        save.disabled = false;
+      }
+    });
+    container.append(toggle, form);
+  }
+
   function table(container, caption, headers) {
     const wrapper = element('div');
     wrapper.style.overflowX = 'auto';
@@ -136,7 +178,9 @@
       if (session !== active || !view.isConnected) return;
       loading.remove();
       const roles = ['Operator', 'Cashier', 'Finance'];
-      const accounts = backoffice;
+      const accounts = active.canEdit ? roles.map(role =>
+        backoffice.find(account => account.role.toLowerCase() === role.toLowerCase()) || { role }
+      ) : backoffice;
       const operators = table(view, 'Domain Operators', ['Role', 'Username', 'Password']);
       const orderedRoles = new Map(roles.map((role, index) => [role.toLowerCase(), index]));
       accounts.sort((a, b) => (orderedRoles.get(a.role.toLowerCase()) ?? roles.length)
@@ -145,8 +189,8 @@
       for (const account of accounts) {
         const row = operators.insertRow();
         row.insertCell().textContent = account.role;
-        field(row.insertCell(), 'Username', account.username);
-        field(row.insertCell(), 'Password', account.password, true);
+        editableField(row.insertCell(), 'Username', account.username, outlet, term, { role: account.role, field: 'Username' });
+        editableField(row.insertCell(), 'Password', account.password, outlet, term, { role: account.role, field: 'Password' });
       }
 
       const filter = element('input');
@@ -168,11 +212,11 @@
           if (!name.toLowerCase().includes(filter.value.trim().toLowerCase())) continue;
           const row = rows.insertRow();
           row.insertCell().textContent = name;
-          field(row.insertCell(), 'Site ID', siteId);
-          field(row.insertCell(), 'Machine ID', machineId);
-          field(row.insertCell(), 'Password', password, true);
+          editableField(row.insertCell(), 'Site ID', siteId, outlet, term, { terminal: name, field: 'Site ID' });
+          editableField(row.insertCell(), 'Machine ID', machineId, outlet, term, { terminal: name, field: 'Machine ID' });
+          editableField(row.insertCell(), 'Password', password, outlet, term, { terminal: name, field: 'Password' });
           const actions = row.insertCell();
-          field(actions, 'Username', username);
+          editableField(actions, 'Username', username, outlet, term, { terminal: name, field: 'Username' });
           const values = [siteId, machineId, username, password].filter(value => typeof value === 'string' && value);
           if (values.length) actions.append(button('Copy all', () => copy(values.join('\n'))));
         }
@@ -230,6 +274,7 @@
       const response = await apiPost('instawinAccounts', {}, { authRequest: true });
       if (session !== active) return;
       active.outlets = response.outlets;
+      active.canEdit = response.canEdit === true;
       status.textContent = active.outlets.length ? '' : 'No outlets have been imported yet.';
       search.disabled = false;
       searchOutlets();
