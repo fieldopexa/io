@@ -45,7 +45,6 @@
   document.body.append(dialog);
 
   let session;
-  let cleanup = Promise.resolve();
   async function copy(value) {
     try {
       await navigator.clipboard.writeText(value);
@@ -132,17 +131,12 @@
     siteDetails(view, outlet);
     const loading = element('p', 'Loading account details…');
     view.append(loading);
-    const { db, sdk } = active;
-    const path = ['instawinOutlets', outlet.id];
     try {
-      const [backoffice, terminals] = await Promise.all([
-        sdk.getDocsFromServer(sdk.collection(db, ...path, 'backoffice')),
-        sdk.getDocsFromServer(sdk.collection(db, ...path, 'terminals'))
-      ]);
+      const { backoffice, terminals } = await apiPost('instawinAccounts', { outletCode: outlet.id }, { authRequest: true });
       if (session !== active || !view.isConnected) return;
       loading.remove();
       const roles = ['Operator', 'Cashier', 'Finance'];
-      const accounts = backoffice.docs.map(doc => ({ ...doc.data(), role: doc.data().role || doc.id }));
+      const accounts = backoffice;
       const operators = table(view, 'Domain Operators', ['Role', 'Username', 'Password']);
       const orderedRoles = new Map(roles.map((role, index) => [role.toLowerCase(), index]));
       accounts.sort((a, b) => (orderedRoles.get(a.role.toLowerCase()) ?? roles.length)
@@ -163,7 +157,7 @@
       const rows = table(view, 'Machine Passwords', ['Terminal', 'Site', 'Machine', 'Password', 'Actions']);
       const empty = element('p', 'No matching terminals.');
       view.append(empty);
-      const terminalDocs = terminals.docs.map(doc => ({ ...doc.data(), name: String(doc.data().name || doc.id) }));
+      const terminalDocs = terminals;
       terminalDocs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       if (term && terminalDocs.some(terminal => terminal.name.toLowerCase().includes(term))) filter.value = term;
 
@@ -193,7 +187,6 @@
 
   search.addEventListener('input', searchOutlets);
   function showDashboard() {
-    const previous = session;
     session = undefined;
     results.replaceChildren();
     details.replaceChildren();
@@ -201,11 +194,6 @@
     status.textContent = '';
     accounts.hidden = true;
     dashboard.hidden = false;
-    if (previous) {
-      cleanup = previous.connection.then(async () => {
-        if (previous.auth) await previous.signOut(previous.auth);
-      }).catch(() => {});
-    }
     if (dialog.open) card.focus();
   }
 
@@ -229,7 +217,7 @@
     session = active;
     status.textContent = 'Checking your Instawin access…';
     search.disabled = true;
-    active.connection = cleanup.then(() => connectAccounts(active));
+    void connectAccounts(active);
   }
 
   async function connectAccounts(active) {
@@ -239,33 +227,15 @@
         status.textContent = 'Sign in to FSM first.';
         return;
       }
-      const [app, auth, sdk] = await Promise.all([
-        import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'),
-        import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js'),
-        import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js')
-      ]);
-      const firebaseApp = app.getApps().find(value => value.name === 'fsm-instawin')
-        || app.initializeApp(window.FSM_CHAT_FIREBASE_CONFIG, 'fsm-instawin');
-      const instance = auth.getAuth(firebaseApp);
-      await auth.setPersistence(instance, auth.inMemoryPersistence);
+      const response = await apiPost('instawinAccounts', {}, { authRequest: true });
       if (session !== active) return;
-      const response = await apiPost('chatSSO', {});
-      if (session !== active) return;
-      Object.assign(active, { auth: instance, signOut: auth.signOut });
-      await auth.signInWithCustomToken(instance, response.customToken);
-      if (session !== active) return;
-      Object.assign(active, { sdk, db: sdk.getFirestore(firebaseApp) });
-      const snapshot = await sdk.getDocsFromServer(sdk.collection(active.db, 'instawinOutlets'));
-      if (session !== active) return;
-      active.outlets = snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() }));
+      active.outlets = response.outlets;
       status.textContent = active.outlets.length ? '' : 'No outlets have been imported yet.';
       search.disabled = false;
       searchOutlets();
       search.focus();
     } catch (error) {
-      if (session === active) status.textContent = error?.code === 'permission-denied'
-        ? 'Your FSM account does not have Instawin access.'
-        : 'Could not connect to Instawin. Go back and try again.';
+      if (session === active) status.textContent = error?.message || 'Could not connect to Instawin. Go back and try again.';
     }
   }
 
