@@ -1,7 +1,6 @@
 (() => {
-  const desktop = document.querySelector('.tab[data-tab="chat"]');
-  const mobile = document.querySelector('[data-mobile-tab="chat"]');
-  if (!desktop && !mobile) return;
+  const entry = document.getElementById('assets-open-instawin');
+  if (!entry) return;
 
   function element(tag, text) {
     const node = document.createElement(tag);
@@ -30,18 +29,7 @@
   search.style.width = '100%';
   const results = element('section');
   const details = element('section');
-  const dashboard = element('section');
-  const card = button('', openAccounts);
-  card.style.cssText = 'display:grid;gap:.4rem;width:100%;padding:1rem;text-align:left;border:1px solid #8a929e;border-radius:10px;background:Canvas;color:CanvasText;font:inherit;cursor:pointer';
-  card.append(element('strong', 'Account Details'),
-    element('span', 'Find site details, Operator, Cashier, Finance and terminal accounts.'));
-  dashboard.append(card);
-
-  const accounts = element('section');
-  const back = button('Back to Instawin Premium', showDashboard);
-  accounts.append(back, element('h3', 'Account Details'), status, search, results, details);
-  accounts.hidden = true;
-  dialog.append(title, button('Close', () => dialog.close()), dashboard, accounts);
+  dialog.append(title, button('Close', () => dialog.close()), status, search, results, details);
   document.body.append(dialog);
 
   let session;
@@ -71,48 +59,6 @@
     }
     line.append(button('Copy', () => copy(value)));
     container.append(line);
-  }
-
-  function editableField(container, label, value, outlet, term, edit) {
-    const secret = edit.field === 'Password';
-    field(container, label, value, secret);
-    if (!session?.canEdit) return;
-    const form = element('form');
-    form.hidden = true;
-    const input = element('input');
-    input.type = secret ? 'password' : 'text';
-    input.autocomplete = 'off';
-    input.maxLength = 1000;
-    input.setAttribute('aria-label', 'New ' + label);
-    if (!secret) input.value = value || '';
-    const save = element('button', 'Save');
-    save.type = 'submit';
-    form.append(input, save, button('Cancel', () => {
-      form.hidden = true;
-      input.value = secret ? '' : value || '';
-      toggle.focus();
-    }));
-    const toggle = button('Edit ' + label, () => {
-      form.hidden = false;
-      input.focus();
-    });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (save.disabled) return;
-      if (!input.value && !window.confirm('Clear this account field?')) return;
-      save.disabled = true;
-      try {
-        await apiPost('instawinAccounts', { outletCode: outlet.id, edit: { ...edit, value: input.value } }, { authRequest: true });
-        if (!form.isConnected) return;
-        status.textContent = 'Account updated.';
-        await openOutlet(outlet, term);
-      } catch (error) {
-        if (form.isConnected) status.textContent = error?.message || 'Could not save the account.';
-      } finally {
-        save.disabled = false;
-      }
-    });
-    container.append(toggle, form);
   }
 
   function table(container, caption, headers) {
@@ -178,10 +124,8 @@
       if (session !== active || !view.isConnected) return;
       loading.remove();
       const roles = ['Operator', 'Cashier', 'Finance'];
-      const accounts = active.canEdit ? roles.map(role =>
-        backoffice.find(account => account.role.toLowerCase() === role.toLowerCase()) || { role }
-      ) : backoffice;
-      const operators = table(view, 'Domain Operators', ['Role', 'Username', 'Password']);
+      const accounts = backoffice;
+      const operators = table(view, 'Domain Account', ['Role', 'Username', 'Password']);
       const orderedRoles = new Map(roles.map((role, index) => [role.toLowerCase(), index]));
       accounts.sort((a, b) => (orderedRoles.get(a.role.toLowerCase()) ?? roles.length)
         - (orderedRoles.get(b.role.toLowerCase()) ?? roles.length));
@@ -189,8 +133,8 @@
       for (const account of accounts) {
         const row = operators.insertRow();
         row.insertCell().textContent = account.role;
-        editableField(row.insertCell(), 'Username', account.username, outlet, term, { role: account.role, field: 'Username' });
-        editableField(row.insertCell(), 'Password', account.password, outlet, term, { role: account.role, field: 'Password' });
+        field(row.insertCell(), 'Username', account.username);
+        field(row.insertCell(), 'Password', account.password, true);
       }
 
       const filter = element('input');
@@ -198,7 +142,7 @@
       filter.placeholder = 'Find a terminal';
       filter.setAttribute('aria-label', 'Find a terminal');
       view.append(filter);
-      const rows = table(view, 'Machine Passwords', ['Terminal', 'Site', 'Machine', 'Password', 'Actions']);
+      const rows = table(view, 'Machine Account', ['Terminal', 'Site', 'Machine', 'Password', 'Actions']);
       const empty = element('p', 'No matching terminals.');
       view.append(empty);
       const terminalDocs = terminals;
@@ -212,11 +156,11 @@
           if (!name.toLowerCase().includes(filter.value.trim().toLowerCase())) continue;
           const row = rows.insertRow();
           row.insertCell().textContent = name;
-          editableField(row.insertCell(), 'Site ID', siteId, outlet, term, { terminal: name, field: 'Site ID' });
-          editableField(row.insertCell(), 'Machine ID', machineId, outlet, term, { terminal: name, field: 'Machine ID' });
-          editableField(row.insertCell(), 'Password', password, outlet, term, { terminal: name, field: 'Password' });
+          field(row.insertCell(), 'Site ID', siteId);
+          field(row.insertCell(), 'Machine ID', machineId);
+          field(row.insertCell(), 'Password', password, true);
           const actions = row.insertCell();
-          editableField(actions, 'Username', username, outlet, term, { terminal: name, field: 'Username' });
+          field(actions, 'Username', username);
           const values = [siteId, machineId, username, password].filter(value => typeof value === 'string' && value);
           if (values.length) actions.append(button('Copy all', () => copy(values.join('\n'))));
         }
@@ -230,39 +174,28 @@
   }
 
   search.addEventListener('input', searchOutlets);
-  function showDashboard() {
+  dialog.addEventListener('close', () => {
     session = undefined;
     results.replaceChildren();
     details.replaceChildren();
     search.value = '';
     status.textContent = '';
-    accounts.hidden = true;
-    dashboard.hidden = false;
-    if (dialog.open) card.focus();
-  }
-
-  dialog.addEventListener('close', () => {
-    if (!dialog.open) showDashboard();
+    const groups = document.getElementById('asset-groups');
+    const select = document.querySelector('.asset-mobile-category select');
+    const activeIndex = Array.from(groups.querySelectorAll('button'))
+      .findIndex(item => item.getAttribute('aria-pressed') === 'true');
+    if (select && activeIndex >= 0) select.value = String(activeIndex);
   });
 
-  function open() {
+  entry.addEventListener('click', () => {
     if (dialog.open) return;
-    showDashboard();
-    dialog.showModal();
-    card.focus();
-  }
-
-  function openAccounts() {
-    if (session) return;
-    dashboard.hidden = true;
-    accounts.hidden = false;
-    back.focus();
     const active = {};
     session = active;
     status.textContent = 'Checking your Instawin access…';
     search.disabled = true;
+    dialog.showModal();
     void connectAccounts(active);
-  }
+  });
 
   async function connectAccounts(active) {
     if (session !== active) return;
@@ -278,7 +211,6 @@
         return;
       }
       active.outlets = response.outlets;
-      active.canEdit = response.canEdit === true;
       status.textContent = active.outlets.length ? '' : 'No outlets have been imported yet.';
       search.disabled = false;
       searchOutlets();
@@ -288,18 +220,8 @@
       const message = error?.message || '';
       status.textContent = /unknown action|invalid action|unsupported action|pending secure FSM login/i.test(message)
         ? 'Account Details will be available after secure FSM login setup.'
-        : message || 'Could not connect to Instawin. Go back and try again.';
+        : message || 'Could not connect to Instawin. Close and try again.';
     }
   }
 
-  if (desktop) {
-    const item = button('Instawin Premium', open);
-    item.className = desktop.className;
-    desktop.after(item);
-  }
-  if (mobile) {
-    const item = button('Instawin Premium', open);
-    item.className = mobile.className;
-    mobile.after(item);
-  }
 })();
