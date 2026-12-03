@@ -1,16 +1,22 @@
 // In Api.gs, immediately after var user = requireSession_(body.token):
 // if (action === 'instawinAccounts') return json_(instawinAccounts_(user, body));
-// Set INSTAWIN_SHEET_ID to the private workbook ID and INSTAWIN_READERS to the approved FSM usernames.
+// Set INSTAWIN_SHEET_ID to the private workbook ID and add INSTAWIN_AUTH_READY only after securing FSM authentication.
 
 function instawinAccounts_(user, body) {
-  const key = String(user.username || '').trim().toLowerCase();
-  const allowed = (PropertiesService.getScriptProperties().getProperty('INSTAWIN_READERS') || '')
-    .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
-  if (!key || !allowed.includes(key)) throw new Error('Your FSM account does not have Instawin access.');
+  const canEdit = user.role === 'management';
+  if (user.role !== 'fse' && !canEdit) throw new Error('Your FSM account does not have Instawin access.');
 
+  if (PropertiesService.getScriptProperties().getProperty('INSTAWIN_AUTH_READY') !== 'true') {
+    throw new Error('Instawin access is pending secure FSM login setup.');
+  }
   const sheetId = (PropertiesService.getScriptProperties().getProperty('INSTAWIN_SHEET_ID') || '').trim();
   if (!sheetId) throw new Error('Instawin account storage is not configured.');
   const ss = SpreadsheetApp.openById(sheetId);
+
+  if (body.edit) {
+    if (!canEdit) throw new Error('Only Management can edit Instawin accounts.');
+    return instawinEdit_(ss, body.outletCode, body.edit);
+  }
 
   const outlets = instawinRows_(ss, 'Instawin Outlets', [
     'Outlet Code', 'Site Name', 'Operator Username', 'Operator Password',
@@ -28,7 +34,7 @@ function instawinAccounts_(user, body) {
       if (!names.has(code)) names.set(code, []);
       names.get(code).push(terminal.Terminal);
     }
-    return { status: 'ok', outlets: outlets.map(row => {
+    return { status: 'ok', canEdit, outlets: outlets.map(row => {
       const id = row['Outlet Code'].trim().toUpperCase();
       return { id, data: {
         siteName: row['Site Name'], siteId: row['Site ID'], domain: row.Domain,
@@ -61,4 +67,46 @@ function instawinRows_(ss, name, fields) {
   return rows.map(row => Object.fromEntries(fields.map(field =>
     [field, row[byHeader.get(field.toLowerCase())] || '']
   ))).filter(row => row['Outlet Code'].trim());
+}
+
+function instawinEdit_(ss, outletCode, edit) {
+  const code = String(outletCode || '').trim().toUpperCase();
+  const terminal = String(edit.terminal || '');
+  const role = String(edit.role || '');
+  const field = String(edit.field || '');
+  if (!code || typeof edit.value !== 'string' || edit.value.length > 1000 || /[\r\n]/.test(edit.value)) {
+    throw new Error('Invalid account value.');
+  }
+  const fields = terminal ? ['Site ID', 'Machine ID', 'Username', 'Password'] : ['Username', 'Password'];
+  if (!fields.includes(field) || (!terminal && !['Operator', 'Cashier', 'Finance'].includes(role))) {
+    throw new Error('Invalid account field.');
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = ss.getSheetByName(terminal ? 'Instawin Terminals' : 'Instawin Outlets');
+    if (!sheet) throw new Error('Account worksheet is missing.');
+    const [header, ...rows] = sheet.getDataRange().getDisplayValues();
+    const labels = header.map(label => label.trim().toLowerCase());
+    const branch = labels.indexOf('outlet code');
+    const machine = labels.indexOf('terminal');
+    const target = (terminal ? field : role + ' ' + field).toLowerCase();
+    const matches = rows.map((row, index) => ({ row, index })).filter(({ row }) =>
+      String(row[branch] || '').trim().toUpperCase() === code && (!terminal || row[machine] === terminal)
+    );
+    if (matches.length !== 1) throw new Error('Account record is missing or duplicated.');
+    let column = labels.indexOf(target);
+    if (column < 0) {
+      column = header.length;
+      if (column >= sheet.getMaxColumns()) sheet.insertColumnAfter(column);
+      sheet.getRange(1, column + 1).setValue(terminal ? field : role + ' ' + field);
+    }
+    const cell = sheet.getRange(matches[0].index + 2, column + 1);
+    if (edit.value === '') cell.clearContent();
+    else cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(edit.value).build());
+    SpreadsheetApp.flush();
+    return { status: 'ok' };
+  } finally {
+    lock.releaseLock();
+  }
 }
