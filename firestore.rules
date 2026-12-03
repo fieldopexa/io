@@ -122,6 +122,20 @@ service cloud.firestore {
         && request.resource.data.registeredAt == request.time;
       allow delete: if activeMember() && uid == request.auth.uid;
     }
+    function canReadInstawin() {
+      return activeMember()
+        && exists(/databases/$(database)/documents/instawinReaders/$(request.auth.uid))
+        && get(/databases/$(database)/documents/instawinReaders/$(request.auth.uid)).data.active == true;
+    }
+    match /instawinOutlets/{outletId} {
+      allow read: if canReadInstawin();
+      match /backoffice/{accountId} {
+        allow read: if canReadInstawin();
+      }
+      match /terminals/{terminalId} {
+        allow read: if canReadInstawin();
+      }
+    }
     match /{document=**} {
       allow read, write: if false;
     }
