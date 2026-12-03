@@ -34,7 +34,7 @@
   const card = button('', openAccounts);
   card.style.cssText = 'display:grid;gap:.4rem;width:100%;padding:1rem;text-align:left;border:1px solid #8a929e;border-radius:10px;background:Canvas;color:CanvasText;font:inherit;cursor:pointer';
   card.append(element('strong', 'Account Details'),
-    element('span', 'Find outlet, Operator, Finance and terminal accounts.'));
+    element('span', 'Find site details, Operator, Cashier, Finance and terminal accounts.'));
   dashboard.append(card);
 
   const accounts = element('section');
@@ -74,6 +74,41 @@
     container.append(line);
   }
 
+  function table(container, caption, headers) {
+    const wrapper = element('div');
+    wrapper.style.overflowX = 'auto';
+    const grid = element('table');
+    grid.style.width = '100%';
+    grid.append(element('caption', caption));
+    const head = grid.createTHead().insertRow();
+    for (const label of headers) {
+      const column = element('th', label);
+      column.scope = 'col';
+      head.append(column);
+    }
+    wrapper.append(grid);
+    container.append(wrapper);
+    return grid.createTBody();
+  }
+
+  function siteDetails(view, outlet) {
+    const { siteId, siteName, domain, platforms, category, aioName } = outlet.data;
+    const rows = table(view, 'Site Details', ['Field', 'Value']);
+    for (const [label, value] of [
+      ['ID', siteId], ['Branch Code', outlet.id], ['Site Name', siteName], ['Domain', domain],
+      ['Platforms', Array.isArray(platforms) ? platforms.join(', ') : platforms],
+      ['Category', category], ['AIO Name', aioName]
+    ]) {
+      const row = rows.insertRow();
+      const heading = element('th', label);
+      heading.scope = 'row';
+      row.append(heading);
+      const cell = row.insertCell();
+      if (label === 'ID' && typeof value === 'string' && value) field(cell, label, value);
+      else cell.textContent = value || '—';
+    }
+  }
+
   function searchOutlets() {
     results.replaceChildren();
     details.replaceChildren();
@@ -94,6 +129,7 @@
     const view = element('section');
     details.replaceChildren(view);
     view.append(element('h3', outlet.id + ' · ' + (outlet.data.siteName || '')));
+    siteDetails(view, outlet);
     const loading = element('p', 'Loading account details…');
     view.append(loading);
     const { db, sdk } = active;
@@ -105,43 +141,50 @@
       ]);
       if (session !== active || !view.isConnected) return;
       loading.remove();
-      view.append(element('h4', 'Backoffice accounts'));
-      if (backoffice.empty) view.append(element('p', 'No backoffice accounts imported.'));
-      for (const account of backoffice.docs) {
-        const data = account.data();
-        view.append(element('h5', data.role || account.id));
-        field(view, 'Username', data.username);
-        field(view, 'Password', data.password, true);
+      const roles = ['Operator', 'Cashier', 'Finance'];
+      const accounts = backoffice.docs.map(doc => ({ ...doc.data(), role: doc.data().role || doc.id }));
+      const operators = table(view, 'Domain Operators', ['Role', 'Username', 'Password']);
+      const orderedRoles = new Map(roles.map((role, index) => [role.toLowerCase(), index]));
+      accounts.sort((a, b) => (orderedRoles.get(a.role.toLowerCase()) ?? roles.length)
+        - (orderedRoles.get(b.role.toLowerCase()) ?? roles.length));
+      if (!accounts.length) view.append(element('p', 'No backoffice accounts imported.'));
+      for (const account of accounts) {
+        const row = operators.insertRow();
+        row.insertCell().textContent = account.role;
+        field(row.insertCell(), 'Username', account.username);
+        field(row.insertCell(), 'Password', account.password, true);
       }
-      view.append(element('h4', 'Terminal accounts'));
+
       const filter = element('input');
       filter.type = 'search';
       filter.placeholder = 'Find a terminal';
       filter.setAttribute('aria-label', 'Find a terminal');
-      const rows = element('div');
-      const terminalDocs = [...terminals.docs].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
-      if (term && terminalDocs.some(doc => String(doc.data().name || doc.id).toLowerCase().includes(term))) filter.value = term;
+      view.append(filter);
+      const rows = table(view, 'Machine Passwords', ['Terminal', 'Site', 'Machine', 'Password', 'Actions']);
+      const empty = element('p', 'No matching terminals.');
+      view.append(empty);
+      const terminalDocs = terminals.docs.map(doc => ({ ...doc.data(), name: String(doc.data().name || doc.id) }));
+      terminalDocs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      if (term && terminalDocs.some(terminal => terminal.name.toLowerCase().includes(term))) filter.value = term;
+
       function renderTerminals() {
         rows.replaceChildren();
         for (const terminal of terminalDocs) {
-          const data = terminal.data();
-          const name = String(data.name || terminal.id);
+          const { name, siteId, machineId, username, password } = terminal;
           if (!name.toLowerCase().includes(filter.value.trim().toLowerCase())) continue;
-          const entry = element('details');
-          entry.append(element('summary', name));
-          field(entry, 'Site ID', data.siteId);
-          field(entry, 'Machine ID', data.machineId);
-          field(entry, 'Username', data.username);
-          field(entry, 'Password', data.password, true);
-          const values = [data.siteId, data.machineId, data.username, data.password].filter(value => typeof value === 'string' && value);
-          if (values.length) entry.append(button('Copy terminal credentials', () => copy(values.join('\n'))));
-          rows.append(entry);
+          const row = rows.insertRow();
+          row.insertCell().textContent = name;
+          field(row.insertCell(), 'Site ID', siteId);
+          field(row.insertCell(), 'Machine ID', machineId);
+          field(row.insertCell(), 'Password', password, true);
+          const actions = row.insertCell();
+          field(actions, 'Username', username);
+          const values = [siteId, machineId, username, password].filter(value => typeof value === 'string' && value);
+          if (values.length) actions.append(button('Copy all', () => copy(values.join('\n'))));
         }
-        if (!rows.children.length) rows.append(element('p', 'No matching terminals.'));
-        if (rows.children.length === 1 && rows.firstElementChild.tagName === 'DETAILS') rows.firstElementChild.open = true;
+        empty.hidden = rows.rows.length > 0;
       }
       filter.addEventListener('input', renderTerminals);
-      view.append(filter, rows);
       renderTerminals();
     } catch {
       loading.textContent = 'Account details could not be loaded. Check your access and try again.';
