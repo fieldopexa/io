@@ -4486,7 +4486,24 @@ body:has(#spare-modal[style*="display:flex"]){
       <button class="inventory-subtab" data-inventory-view="components">Component Coverage</button>
       <button class="inventory-subtab" data-inventory-view="movements">Movements</button>
       <button class="inventory-subtab" data-inventory-view="spares">Spare Parts</button>
+      <button type="button" class="inventory-subtab" data-inventory-view="instawin">Instawin Premium</button>
     </div>
+
+    <section class="inventory-subpanel" id="inventory-view-instawin" aria-labelledby="instawin-heading">
+      <div class="section-head">
+        <div><h2 id="instawin-heading">Instawin Premium</h2><p>Outlet directory and account details</p></div>
+        <span class="instawin-count"></span>
+      </div>
+      <div class="inventory-toolbar">
+        <input type="search" aria-label="Search Instawin outlets" placeholder="Search outlet code, site name or terminal" disabled>
+      </div>
+      <p class="instawin-status" role="status"></p>
+      <button type="button" class="btn-secondary instawin-retry" hidden>Try again</button>
+      <div class="instawin-workspace">
+        <div class="instawin-directory"></div>
+        <div class="instawin-details"></div>
+      </div>
+    </section>
 
     <div class="inventory-subpanel active" id="inventory-view-sites">
 <div class="section-head">
@@ -11253,13 +11270,12 @@ html{scrollbar-gutter:stable}
 (function(){
  const panel=document.getElementById('panel-inventory');
  const nav=panel.querySelector('.inventory-subnav');
- const groups=[['Locations',['sites']],['Cabinet Registry',['cabinets','components']],['Stock',['spares','requests']],['Activity',['movements','maintenance']]];
+ const groups=[['Locations',['sites']],['Cabinet Registry',['cabinets','components']],['Stock',['spares','requests']],['Activity',['movements','maintenance']],['Instawin Premium',['instawin']]];
  const primary=document.createElement('nav');primary.id='asset-groups';primary.setAttribute('aria-label','Sites and assets sections');nav.before(primary);
  const originals=Array.from(nav.querySelectorAll('[data-inventory-view]'));
  const refresh=panel.querySelector('.asset-load-status');
  const refreshButton=refresh.querySelector('button');refreshButton.textContent='↻';refreshButton.title='Refresh asset data';refreshButton.setAttribute('aria-label','Refresh asset data');
  const buttons=groups.map(([title,views])=>{const b=document.createElement('button');b.type='button';b.textContent=title;b.addEventListener('click',()=>originals.find(x=>x.dataset.inventoryView===views[0])?.click());primary.append(b);return b;});
- const instawin=document.createElement('button');instawin.type='button';instawin.id='assets-open-instawin';instawin.textContent='Instawin Premium';instawin.setAttribute('aria-haspopup','dialog');primary.append(instawin);
  function update(){
   const active=panel.querySelector('.inventory-subpanel.active');
   const view=active?active.id.replace('inventory-view-',''):inventoryView;
@@ -11269,7 +11285,7 @@ html{scrollbar-gutter:stable}
   originals.forEach(b=>b.hidden=!groups[index][1].includes(b.dataset.inventoryView));
   nav.hidden=groups[index][1].length===1;
   const heading=active?.querySelector('.section-head');
-  if(heading&&refresh.parentElement!==heading)heading.append(refresh);
+  if(view!=='instawin'&&heading&&refresh.parentElement!==heading)heading.append(refresh);
  }
  const observer=new MutationObserver(update);
  panel.querySelectorAll('.inventory-subpanel').forEach(p=>observer.observe(p,{attributes:true,attributeFilter:['class']}));
@@ -12712,7 +12728,7 @@ body #panel-inventory #asset-groups svg{flex:0 0 18px;opacity:.85}
 @media(max-width:600px){body #panel-inventory #asset-groups{grid-template-columns:repeat(2,minmax(0,1fr))!important}body #panel-inventory #asset-groups>button{justify-content:flex-start;min-height:48px!important;padding:12px 14px!important}body #panel-inventory #asset-groups>button:nth-child(2){border-right:0!important}body #panel-inventory #asset-groups>button:nth-child(-n+2){border-top:0!important}body #panel-inventory #asset-groups>button:nth-child(n+3){border-top:1px solid #303947!important}}
 </style>
 <script>
-(()=>{const paths=['<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>','<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 11h14M9 6h6M9 16h6"/>','<path d="m3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5M12 12v10"/>','<path d="M3 12h4l3-8 4 16 3-8h4"/>'];document.querySelectorAll('#asset-groups>button').forEach((button,i)=>{const label=document.createElement('span');label.textContent=button.textContent;button.replaceChildren(label);const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','18');icon.setAttribute('height','18');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('stroke-linejoin','round');icon.setAttribute('aria-hidden','true');icon.innerHTML=paths[i]||'';button.prepend(icon);});})();
+(()=>{const paths=['<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>','<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 11h14M9 6h6M9 16h6"/>','<path d="m3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5M12 12v10"/>','<path d="M3 12h4l3-8 4 16 3-8h4"/>','<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>'];document.querySelectorAll('#asset-groups>button').forEach((button,i)=>{const label=document.createElement('span');label.textContent=button.textContent;button.replaceChildren(label);const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','18');icon.setAttribute('height','18');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.5');icon.setAttribute('stroke-linejoin','round');icon.setAttribute('aria-hidden','true');icon.innerHTML=paths[i]||'';button.prepend(icon);});})();
 </script><style id="hide-redundant-locations-intro">
 #inventory-view-sites>.section-head>div:first-child{display:none!important}
 #inventory-view-sites>.section-head{justify-content:flex-end!important}
@@ -12908,4 +12924,19 @@ body #panel-inventory .asset-mobile-overflow>summary{height:48px!important;min-h
 <script defer src="./visit-notifications.js?v=fsm-notif-status-v2-20261029"></script>
 
 
-<script defer src="./instawin-accounts.js"></script>
+<style>
+#inventory-view-instawin .instawin-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#inventory-view-instawin .instawin-directory:not(:empty),#inventory-view-instawin .instawin-details:not(:empty){min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px}
+#inventory-view-instawin .instawin-details:empty,#inventory-view-instawin .instawin-status:empty,#inventory-view-instawin .instawin-count:empty,#inventory-view-instawin [hidden]{display:none!important}
+#inventory-view-instawin .instawin-status{margin:10px 0;color:var(--ink-soft)}
+#inventory-view-instawin input[type="search"]{min-width:0;width:100%;max-width:480px}
+#inventory-view-instawin table{width:100%}
+#inventory-view-instawin caption{caption-side:top;text-align:left;padding:6px 0 12px;font-weight:600;color:var(--ink)}
+#inventory-view-instawin .instawin-details .table-scroll{margin-bottom:16px}
+#inventory-view-instawin .instawin-details h3{margin:0 0 14px}
+#inventory-view-instawin .instawin-details .btn-secondary{margin:2px 3px 2px 0}
+@media(min-width:1050px){
+  #inventory-view-instawin .instawin-workspace:has(.instawin-details:not(:empty)){grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}
+}
+</style>
+<script defer src="./instawin-dashboard.js"></script>
